@@ -43,6 +43,9 @@ jobs:
             python:3.12-slim bash -c '
               set -euo pipefail
               pip install --quiet --root-user-action=ignore --requirement requirements.txt
+              # Playwright's bundled Node needs libatomic before it can install browser dependencies.
+              apt-get update -qq
+              apt-get install -y --no-install-recommends libatomic1 >/dev/null
               playwright install --with-deps chromium >/dev/null
               python -m pytest tests/
               python -m pytest e2e/
