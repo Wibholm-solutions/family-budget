@@ -30,7 +30,9 @@
     </script>
     <style>
         /* Smooth transitions */
-        .nav-item { transition: all 0.2s ease; }
+        .nav-item { transition: all 0.2s ease; min-width: 0; flex: 1; }
+        @media (min-width: 380px) and (max-width: 479px) { .nav-item span { font-size: 11px; } }
+        @media (max-width: 379px) { .nav-item span { font-size: 10px; } nav.safe-area-inset-bottom { padding-left: 4px; padding-right: 4px; } }
         .card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
         .card:active { transform: scale(0.98); }
     </style>
@@ -66,23 +68,27 @@
     <nav class="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-4 py-2 safe-area-inset-bottom">
         <div class="max-w-md mx-auto">
             <div class="flex justify-around items-center">
-            <a href="/budget/" class="nav-item flex flex-col items-center py-2 px-4 rounded-lg {% if active_page == 'dashboard' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
+            <a href="/budget/" class="nav-item flex flex-col items-center py-2 px-1 rounded-lg {% if active_page == 'dashboard' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
                 <i data-lucide="layout-dashboard" class="w-6 h-6"></i>
                 <span class="text-xs mt-1">Oversigt</span>
             </a>
-            <a href="/budget/expenses" class="nav-item flex flex-col items-center py-2 px-4 rounded-lg {% if active_page == 'expenses' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
+            <a href="/budget/expenses" class="nav-item flex flex-col items-center py-2 px-1 rounded-lg {% if active_page == 'expenses' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
                 <i data-lucide="receipt" class="w-6 h-6"></i>
                 <span class="text-xs mt-1">Udgifter</span>
             </a>
-            <a href="/budget/income" class="nav-item flex flex-col items-center py-2 px-4 rounded-lg {% if active_page == 'income' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
+            <a href="/budget/income" class="nav-item flex flex-col items-center py-2 px-1 rounded-lg {% if active_page == 'income' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
                 <i data-lucide="wallet" class="w-6 h-6"></i>
                 <span class="text-xs mt-1">Indkomst</span>
             </a>
-            <a href="/budget/om" class="nav-item flex flex-col items-center py-2 px-4 rounded-lg {% if active_page == 'om' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
+            <a href="/budget/goals" aria-label="Lån & mål" class="nav-item flex flex-col items-center py-2 px-1 rounded-lg {% if active_page == 'goals' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
+                <i data-lucide="piggy-bank" class="w-6 h-6"></i>
+                <span class="text-xs mt-1 whitespace-nowrap">Lån & mål</span>
+            </a>
+            <a href="/budget/om" class="nav-item flex flex-col items-center py-2 px-1 rounded-lg {% if active_page == 'om' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
                 <i data-lucide="info" class="w-6 h-6"></i>
                 <span class="text-xs mt-1">Om</span>
             </a>
-            <a href="/budget/settings" class="nav-item flex flex-col items-center py-2 px-4 rounded-lg {% if active_page == 'settings' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
+            <a href="/budget/settings" class="nav-item flex flex-col items-center py-2 px-1 rounded-lg {% if active_page == 'settings' %}text-primary bg-blue-50 dark:bg-blue-900/30{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200{% endif %}">
                 <i data-lucide="settings" class="w-6 h-6"></i>
                 <span class="text-xs mt-1">Konto</span>
             </a>

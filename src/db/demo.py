@@ -3,8 +3,43 @@
 Hardcoded data for demo mode. Reuses _calculate_yearly_overview from store.
 """
 
-from .models import Account, Expense, Income
 from .budget_store import _calculate_yearly_overview
+from .models import Account, Expense, Income
+
+
+def get_demo_goals(advanced=False):
+    """Read-only fictional examples; never persisted or linked to budget data."""
+    if not advanced:
+        return []
+    from .goals import summary
+    return [
+        summary(dict(id=1, kind="loan", name="Cykellån", opening=2_000_000, target=0, opened_on="2026-01-01"), [
+            dict(id=1, kind="repay", amount=250_000, occurred_on="2026-02-01", note="Første afdrag"),
+            dict(id=2, kind="borrow", amount=100_000, occurred_on="2026-03-01", note="Ekstra udstyr"),
+            dict(id=3, kind="repay", amount=350_000, occurred_on="2026-04-01", note="Ekstra afdrag"),
+        ]),
+        summary(dict(id=2, kind="savings", name="Sommerferie", opening=300_000, target=1_500_000, opened_on="2026-01-01"), [
+            dict(id=4, kind="deposit", amount=400_000, occurred_on="2026-02-01", note="Et skridt nærmere"),
+            dict(id=5, kind="deposit", amount=250_000, occurred_on="2026-03-01", note="Feriepenge"),
+            dict(id=6, kind="withdraw", amount=100_000, occurred_on="2026-04-01", note="Reservation"),
+        ]),
+    ]
+
+
+
+def get_demo_outlays(advanced=False):
+    """Fictional shared-login example, independent of the household budget."""
+    if not advanced:
+        return []
+    from .outlays import OutlayEntry, OutlayLedger, summarize
+    ledger = OutlayLedger(id=1, user_id=0, name="Fælles hverdag", person1="Anna", person2="Bo", opened_on="2026-01-01")
+    entries = [
+        OutlayEntry(1, 0, 1, "expense", 1, 120000, "2026-02-01", "Dagligvarer og fælles indkøb", 5000),
+        OutlayEntry(2, 0, 1, "expense", 2, 45000, "2026-02-03", "Middag · aftalt fordeling 60/40", 6000),
+        OutlayEntry(3, 0, 1, "settlement", 2, 15000, "2026-02-05", "Delvis afregning", 5000),
+    ]
+    return [summarize(ledger, entries)]
+
 
 # Demo data - typical Danish household budget
 DEMO_INCOME = [

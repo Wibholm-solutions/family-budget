@@ -19,6 +19,7 @@ def temp_db_path():
     yield temp_path
     if temp_path.exists():
         temp_path.unlink()
+    temp_path.with_suffix(".sessions.json").unlink(missing_ok=True)
 
 
 def wait_for_server(url: str, timeout: float = 30, interval: float = 0.5) -> bool:
@@ -45,6 +46,7 @@ def app_server(temp_db_path):
     # Set environment to use temp database
     env = os.environ.copy()
     env["BUDGET_DB_PATH"] = str(temp_db_path)
+    env["BUDGET_SESSIONS_PATH"] = str(temp_db_path.with_suffix(".sessions.json"))
 
     # Start server on random available port
     import socket

@@ -33,7 +33,7 @@ DONATION_LINKS = {
 
 # Session management (file-based for persistence)
 # Sessions map hashed tokens to user_ids
-SESSIONS_FILE = Path(__file__).parent.parent / "data" / "sessions.json"
+SESSIONS_FILE = Path(os.environ.get("BUDGET_SESSIONS_PATH", Path(__file__).parent.parent / "data" / "sessions.json"))
 
 
 def hash_token(token: str) -> str:

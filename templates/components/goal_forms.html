@@ -1,0 +1,38 @@
+<script>
+// Progressive enhancement: keep invalid input in place and announce server errors.
+document.querySelectorAll('form[data-goal-form]').forEach(form => {
+    const error = document.createElement('p');
+    error.setAttribute('role', 'alert');
+    error.className = 'hidden text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30 p-3 rounded-xl';
+    form.prepend(error);
+    form.addEventListener('submit', async event => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        const submit = form.querySelector('button[type="submit"], button:not([type])');
+        if (submit.disabled) return;
+        submit.disabled = true;
+        error.classList.add('hidden');
+        try {
+            const response = await fetch(form.action, {method: 'POST', body: new FormData(form)});
+            if (response.ok && response.redirected) {
+                window.location.assign(response.url);
+                return;
+            }
+            const data = await response.json();
+            error.textContent = typeof data.detail === 'string' ? data.detail : 'Kontrollér oplysningerne og prøv igen.';
+            error.classList.remove('hidden');
+        } catch (_) {
+            error.textContent = 'Kunne ikke gemme. Kontrollér forbindelsen og prøv igen.';
+            error.classList.remove('hidden');
+        }
+        submit.disabled = false;
+    });
+});
+document.querySelectorAll('.goal-dialog').forEach(dialog => {
+    dialog.addEventListener('close', () => dialog.querySelectorAll('[role="alert"]').forEach(error => error.classList.add('hidden')));
+    dialog.addEventListener('click', event => {
+        const rect = dialog.getBoundingClientRect();
+        if (event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
+    });
+});
+</script>

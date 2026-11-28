@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "components/goals_ui.html" import input, progress, dialog_style with context %}
+{% set active_page = 'goals' %}
+{% set loan = goal.kind == 'loan' %}
+{% block title %}{{ goal.name }} · Lån, opsparinger og udlæg{% endblock %}
+{% block content %}
+{{ dialog_style() }}
+<main class="goal-page max-w-lg mx-auto px-4 py-6 text-gray-900 dark:text-white">
+    <a href="/budget/goals" class="inline-flex items-center gap-1 text-sm text-primary py-2 mb-3"><i data-lucide="arrow-left" class="w-4 h-4"></i>Lån, opsparinger og udlæg</a>
+    <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">{{ 'LÅN' if loan else 'OPSPARING' }} · FÆLLES KONTO</p>
+    <h1 class="text-2xl font-bold mb-2 break-words">{{ goal.name }}</h1>
+    {% if not demo_mode %}<button type="button" onclick="document.getElementById('metadata-dialog').showModal()" class="text-sm text-primary py-2 mb-3 inline-flex items-center gap-1"><i data-lucide="pencil" class="w-3 h-3"></i>Rediger oplysninger</button>{% else %}<div class="mb-5"></div>{% endif %}
+    <section class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 shadow-sm mb-4" aria-label="Status">
+        <div class="flex items-center justify-between gap-3"><p class="text-sm text-gray-500 dark:text-gray-400">{{ 'Tilbage at betale' if loan else 'Sparet op' }}</p><i data-lucide="{{ 'hand-coins' if loan else 'piggy-bank' }}" class="w-6 h-6 {{ 'text-primary' if loan else 'text-success' }}"></i></div>
+        <p data-testid="balance" class="text-3xl font-bold my-2">{{ format_currency(goal.balance / 100) }}</p>
+        <div class="grid grid-cols-2 gap-4 mt-5 text-sm">
+            {% if loan %}<div><p class="text-xs text-gray-500 dark:text-gray-400">Lånt i alt</p><p class="font-semibold mt-1">{{ format_currency(goal.borrowed / 100) }}</p></div><div><p class="text-xs text-gray-500 dark:text-gray-400">Betalt tilbage</p><p class="font-semibold mt-1 text-success">{{ format_currency(goal.repaid / 100) }}</p></div>
+            {% else %}<div><p class="text-xs text-gray-500 dark:text-gray-400">Mål</p><p class="font-semibold mt-1">{{ format_currency(goal.target / 100) }}</p></div><div><p class="text-xs text-gray-500 dark:text-gray-400">{{ 'Over målet' if goal.balance > goal.target else 'Mangler' }}</p><p class="font-semibold mt-1">{{ format_currency((goal.target - goal.balance)|abs / 100) }}</p></div>{% endif %}
+        </div>
+        {{ progress(goal) }}
+    </section>
+    {% if not demo_mode %}
+    <div class="grid grid-cols-2 gap-3 mb-6">
+        <button type="button" onclick="openEntry('{{ 'repay' if loan else 'deposit' }}')" class="bg-primary hover:bg-blue-600 text-white rounded-xl py-3 px-2 text-sm font-medium">{{ 'Registrer afdrag' if loan else 'Sæt penge ind' }}</button>
+        <button type="button" onclick="openEntry('{{ 'borrow' if loan else 'withdraw' }}')" class="bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl py-3 px-2 text-sm font-medium">{{ 'Lån mere' if loan else 'Hæv penge' }}</button>
+    </div>
+    {% endif %}
+    <section aria-label="Historik" class="mb-6">
+        <div class="flex items-center justify-between mb-3"><h2 class="text-lg font-semibold">Historik</h2><span class="text-xs text-gray-500 dark:text-gray-400">Nyeste øverst</span></div>
+        <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700">
+        {% for e in goal.entries|reverse %}
+            <article class="p-4">
+                <div class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="font-medium text-sm">{{ labels[e.kind] }}</p><time class="text-xs text-gray-500 dark:text-gray-400" datetime="{{ e.occurred_on }}">{{ e.occurred_on[8:10] }}.{{ e.occurred_on[5:7] }}.{{ e.occurred_on[:4] }}</time></div>
+                <p class="font-semibold text-sm shrink-0 {{ 'text-success' if e.kind in ('repay', 'deposit') else '' }}">{{ format_currency(e.amount / 100) }}</p></div>
+                {% if e.note %}<p class="text-sm text-gray-500 dark:text-gray-400 mt-2 break-words whitespace-pre-wrap">{{ e.note }}</p>{% endif %}
+                {% if not demo_mode %}<div class="flex justify-end gap-4 mt-2">
+                    <button type="button" aria-label="Ret postering" data-entry="{{ e.form_data|tojson|forceescape }}" onclick="editEntry(this)" class="text-xs text-primary py-2 flex items-center gap-1"><i data-lucide="pencil" class="w-3 h-3"></i>Ret</button>
+                    <form data-goal-form action="/budget/goals/{{ goal.id }}/entries/{{ e.id }}/delete" method="post" onsubmit="return confirm('Slet denne postering? Saldoen bliver beregnet igen.')"><button aria-label="Slet postering" class="text-xs text-red-500 dark:text-red-400 py-2 flex items-center gap-1"><i data-lucide="trash-2" class="w-3 h-3"></i>Slet</button></form>
+                </div>{% endif %}
+            </article>
+        {% endfor %}
+            <div class="p-4"><div class="flex justify-between gap-3 text-sm"><div><p class="font-medium">{{ 'Oprindeligt lån' if loan else 'Startsaldo' }}</p><time class="text-xs text-gray-500 dark:text-gray-400">{{ goal.opened_on[8:10] }}.{{ goal.opened_on[5:7] }}.{{ goal.opened_on[:4] }}</time></div><span class="font-semibold shrink-0">{{ format_currency(goal.opening / 100) }}</span></div></div>
+        </div>
+        {% if not goal.entries %}<p class="text-sm text-gray-500 dark:text-gray-400 mt-3">Ingen posteringer endnu. Registrer en bevægelse ovenfor.</p>{% endif %}
+    </section>
+    <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Manuel registrering uden renter eller automatiske betalinger. Påvirker ikke budgettet.</p>
+</main>
+{% if not demo_mode %}
+<dialog id="metadata-dialog" aria-labelledby="metadata-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+    <div class="flex justify-between items-center mb-5"><h2 id="metadata-title" class="text-xl font-bold">Rediger oplysninger</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <form data-goal-form action="/budget/goals/{{ goal.id }}/edit" method="post" class="space-y-4">
+        {{ input('meta-name', 'Navn', 'name', goal.name) }}
+        {{ input('meta-opening', 'Oprindeligt lånebeløb' if loan else 'Startsaldo', 'opening', ('%.2f'|format(goal.opening / 100)).replace('.', ',')) }}
+        {% if not loan %}{{ input('meta-target', 'Opsparingsmål', 'target', ('%.2f'|format(goal.target / 100)).replace('.', ',')) }}{% endif %}
+        {{ input('meta-date', 'Startdato', 'opened_on', goal.opened_on, 'date') }}
+        <p class="text-xs text-gray-500 dark:text-gray-400">Rettelser genberegner hele historikken. Brug en ny postering til en ny bevægelse.</p>
+        <button type="submit" class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600">Gem</button>
+        <button type="button" class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" onclick="this.closest('dialog').close()">Annuller</button>
+    </form>
+    <form data-goal-form action="/budget/goals/{{ goal.id }}/delete" method="post" class="mt-6 border-t border-gray-200 dark:border-gray-700 pt-4" onsubmit="return confirm('Slet {{ 'lånet' if loan else 'opsparingen' }} og hele historikken? Det kan ikke fortrydes.')">
+        <button type="submit" class="w-full text-red-600 dark:text-red-400 py-3 rounded-xl">{{ 'Slet lån' if loan else 'Slet opsparing' }}</button>
+    </form>
+</dialog>
+<dialog id="entry-dialog" aria-labelledby="entry-dialog-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+    <div class="flex justify-between items-center mb-5"><h2 id="entry-dialog-title" class="text-xl font-bold">Ny postering</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <form data-goal-form id="entry-form" method="post" class="space-y-4">
+        <div><label for="entry-kind" class="block text-sm font-medium mb-1">Type</label><select id="entry-kind" name="kind" class="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-primary outline-none bg-white dark:bg-gray-700">{% for kind in (['repay', 'borrow'] if loan else ['deposit', 'withdraw']) %}<option value="{{ kind }}">{{ labels[kind] }}</option>{% endfor %}</select></div>
+        {{ input('entry-amount', 'Beløb', 'amount') }}
+        {{ input('entry-date', 'Dato', 'occurred_on', today, 'date') }}
+        {{ input('entry-note', 'Note (valgfri)', 'note', required=false, maxlength=500) }}
+        <p class="text-xs text-gray-500 dark:text-gray-400">Beløb i kr., fx 1.234,56. Datoen må ikke være før startdatoen. Saldoen må ikke blive negativ på noget tidspunkt.</p>
+        <button class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600" type="submit">Gem</button>
+        <button class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" type="button" onclick="this.closest('dialog').close()">Annuller</button>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% include "components/goal_forms.html" %}{% if not demo_mode %}<script>
+const goalUrl = '/budget/goals/{{ goal.id }}';
+function openEntry(kind, entry) {
+    const dialog = document.getElementById('entry-dialog');
+    const form = document.getElementById('entry-form');
+    form.reset();
+    form.action = goalUrl + '/entries/' + (entry ? entry.id + '/edit' : 'add');
+    document.getElementById('entry-dialog-title').textContent = entry ? 'Ret postering' : 'Ny postering';
+    document.getElementById('entry-kind').value = kind;
+    if (entry) {
+        document.getElementById('entry-amount').value = (entry.amount / 100).toFixed(2).replace('.', ',');
+        document.getElementById('entry-date').value = entry.occurred_on;
+        document.getElementById('entry-note').value = entry.note;
+    }
+    dialog.showModal();
+}
+function editEntry(button) { const entry = JSON.parse(button.dataset.entry); openEntry(entry.kind, entry); }
+</script>{% endif %}{% endblock %}

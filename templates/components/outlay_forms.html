@@ -1,0 +1,12 @@
+{% from "components/goals_ui.html" import input %}
+{% macro fields(today, ledger=none) %}
+    {{ input('outlay-name', 'Navn', 'name', ledger.name if ledger else '') }}
+    <div class="grid grid-cols-2 gap-3">
+        {{ input('outlay-person1', 'Person 1', 'person1', ledger.person1 if ledger else '') }}
+        {{ input('outlay-person2', 'Person 2', 'person2', ledger.person2 if ledger else '') }}
+    </div>
+    {{ input('outlay-share', "Person 1's andel (%)", 'default_share1', ('%.2f'|format(ledger.default_share1 / 100)).replace('.', ',') if ledger else '50') }}
+    <p data-testid="split-complement" data-split-for="outlay-share" class="text-sm text-gray-500 dark:text-gray-400">Person 2: 50 %</p>
+    {{ input('outlay-date', 'Startdato', 'opened_on', ledger.opened_on if ledger else today, 'date') }}
+    <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Standardfordelingen er 50/50 og kan ændres. Ændringer gælder kun nye udlæg; hver post gemmer sin egen fordeling. Navne tilhører denne oversigt, ikke separate logins.</p>
+{% endmacro %}

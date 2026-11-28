@@ -8,6 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def isolated_sessions(tmp_path, monkeypatch):
+    from src import helpers
+    monkeypatch.setattr(helpers, "SESSIONS_FILE", tmp_path / "sessions.json")
+
+
 @pytest.fixture(scope="function")
 def temp_db():
     """Create a temporary database for testing.
