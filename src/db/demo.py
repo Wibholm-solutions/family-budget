@@ -27,6 +27,20 @@ def get_demo_goals(advanced=False):
 
 
 
+def get_demo_outlays(advanced=False):
+    """Fictional shared-login example, independent of the household budget."""
+    if not advanced:
+        return []
+    from .outlays import OutlayEntry, OutlayLedger, summarize
+    ledger = OutlayLedger(id=1, user_id=0, name="Fælles hverdag", person1="Anna", person2="Bo", opened_on="2026-01-01")
+    entries = [
+        OutlayEntry(1, 0, 1, "expense", 1, 120000, "2026-02-01", "Dagligvarer og fælles indkøb", 5000),
+        OutlayEntry(2, 0, 1, "expense", 2, 45000, "2026-02-03", "Middag · aftalt fordeling 60/40", 6000),
+        OutlayEntry(3, 0, 1, "settlement", 2, 15000, "2026-02-05", "Delvis afregning", 5000),
+    ]
+    return [summarize(ledger, entries)]
+
+
 # Demo data - typical Danish household budget
 DEMO_INCOME = [
     # (person, amount, frequency, months)

@@ -77,6 +77,21 @@ def test_savings_withdrawal_error_keeps_draft_and_balance(authenticated_page, ba
     )
 
 
+def test_correct_savings_entry_type_and_date(authenticated_page, base_url):
+    page = authenticated_page
+    url = seeded_goal(page, base_url, kind="savings", opening="500", target="1000")
+    page.request.post(url + "/entries/add", form=dict(kind="deposit", amount="100", occurred_on="2026-02-01", note="Rettelse"), max_redirects=0)
+    page.reload()
+    page.get_by_role("button", name="Ret postering", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Type", exact=True).select_option("withdraw")
+    dialog.get_by_label("Dato", exact=True).fill("2026-02-03")
+    dialog.get_by_role("button", name="Gem", exact=True).click()
+    expect(page.get_by_test_id("balance")).to_have_text("400,00 kr")
+    expect(page.get_by_role("region", name="Historik")).to_contain_text("Udbetaling")
+    expect(page.get_by_role("region", name="Historik")).to_contain_text("03.02.2026")
+
+
 def test_edit_goal_information_and_delete(authenticated_page, base_url):
     page = authenticated_page
     seeded_goal(page, base_url)
@@ -94,7 +109,7 @@ def test_edit_goal_information_and_delete(authenticated_page, base_url):
     page.once("dialog", lambda d: d.accept())
     dialog.get_by_role("button", name="Slet lån", exact=True).click()
     expect(
-        page.get_by_role("heading", name="Lån og opsparing", exact=True)
+        page.get_by_role("heading", name="Lån, opsparinger og udlæg", exact=True)
     ).to_be_visible()
     expect(page.get_by_role("link", name="Nyt cykellån")).to_have_count(0)
 
@@ -116,7 +131,7 @@ def test_mobile_layout_and_keyboard_dialog(authenticated_page, base_url, width):
         page.get_by_role("button", name="Registrer afdrag", exact=True)
     ).to_be_focused()
     page.evaluate("document.documentElement.classList.remove('dark')")
-    page.get_by_role("link", name="Lån og opsparing", exact=True).click()
+    page.get_by_role("link", name="Lån, opsparinger og udlæg", exact=True).click()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
@@ -124,7 +139,7 @@ def test_mobile_navigation_labels_do_not_collide(authenticated_page, base_url):
     page = authenticated_page
     page.set_viewport_size({"width": 390, "height": 844})
     seeded_goal(page, base_url, opening="15.000")
-    page.get_by_role("link", name="Lån og opsparing", exact=True).click()
+    page.get_by_role("link", name="Lån, opsparinger og udlæg", exact=True).click()
     labels = [label.bounding_box() for label in page.locator("nav a span").all()]
     for previous, following in pairwise(labels):
         assert following["x"] - previous["x"] - previous["width"] >= 3
@@ -192,7 +207,7 @@ def test_create_loan_from_navigation(authenticated_page, base_url):
     page = authenticated_page
     page.get_by_role("link", name="Lån & mål", exact=True).click()
     expect(
-        page.get_by_role("heading", name="Lån og opsparing", exact=True)
+        page.get_by_role("heading", name="Lån, opsparinger og udlæg", exact=True)
     ).to_be_visible()
     page.get_by_role("button", name="Opret lån", exact=True).click()
     dialog = page.get_by_role("dialog")

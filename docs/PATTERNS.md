@@ -581,7 +581,9 @@ def delete_something(item_id: int, user_id: int):
 - Always use parameterized queries (`?` placeholders) - NEVER string interpolation
 - Always call `conn.commit()` for write operations
 - Use `Row` factory for dict-like access
-- Return typed dataclasses (not raw dicts)
+- Return typed dataclasses (not raw dicts). Independent ledgers use `Goal`/`GoalEntry` and `OutlayLedger`/`OutlayEntry` read models; form payloads may use typed field dictionaries.
+- For independent monetary ledgers, use integer øre and the exact `goal_validation.money` parser, not the float-returning legacy budget parser. Outlay percentages are integer basis points; allocate person 1 with integer HALF_UP and give person 2 the remainder. Persist split snapshots per expense, never recalculate them from mutable defaults.
+- Serialize history-sensitive validation and writes in a single `BEGIN IMMEDIATE` transaction on the same connection. Include both account owner and parent ledger IDs on entry CRUD; validate the entire proposed chronology before writing.
 
 **Reference**: See `src/database.py` for all CRUD implementations
 

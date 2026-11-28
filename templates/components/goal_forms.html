@@ -19,10 +19,10 @@ document.querySelectorAll('form[data-goal-form]').forEach(form => {
                 return;
             }
             const data = await response.json();
-            error.textContent = typeof data.detail === 'string' ? data.detail : 'Kontrollér dine oplysninger og prøv igen.';
+            error.textContent = typeof data.detail === 'string' ? data.detail : 'Kontrollér oplysningerne og prøv igen.';
             error.classList.remove('hidden');
         } catch (_) {
-            error.textContent = 'Kunne ikke gemme. Kontrollér forbindelsen, før du prøver igen.';
+            error.textContent = 'Kunne ikke gemme. Kontrollér forbindelsen og prøv igen.';
             error.classList.remove('hidden');
         }
         submit.disabled = false;

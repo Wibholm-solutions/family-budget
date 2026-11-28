@@ -1,7 +1,40 @@
-"""Private, independent loan and savings ledgers. Money is integer øre."""
+"""Independent loan and savings ledgers. Money is integer øre."""
+
+from dataclasses import asdict, dataclass, field, replace
 
 from ..goal_validation import goal_fields, text_field, valid_date
 from .connection import get_connection, transaction
+
+
+@dataclass
+class GoalEntry:
+    id: int
+    kind: str
+    amount: int
+    occurred_on: str
+    note: str
+    user_id: int = 0
+    goal_id: int = 0
+
+    @property
+    def form_data(self):
+        return asdict(self)
+
+
+@dataclass
+class Goal:
+    id: int
+    kind: str
+    name: str
+    opening: int
+    target: int
+    opened_on: str
+    user_id: int = 0
+    balance: int = 0
+    borrowed: int = 0
+    repaid: int = 0
+    progress: float = 0
+    entries: list[GoalEntry] = field(default_factory=list)
 
 
 def create_tables(cur):
@@ -22,29 +55,24 @@ def create_tables(cur):
     )
 
 
-def summary(goal, entries=()):
-    goal = dict(goal)
-    entries = [dict(row) for row in entries]
-    borrowed = goal["opening"] + sum(
-        e["amount"] for e in entries if e["kind"] == "borrow"
+def summary(goal, entries=()) -> Goal:
+    goal = Goal(**dict(goal))
+    goal.entries = [GoalEntry(**dict(row)) for row in entries]
+    goal.borrowed = goal.opening + sum(
+        e.amount for e in goal.entries if e.kind == "borrow"
     )
-    repaid = sum(e["amount"] for e in entries if e["kind"] == "repay")
-    goal.update(
-        balance=borrowed - repaid,
-        borrowed=borrowed,
-        repaid=repaid,
-        progress=(100 * repaid / borrowed if borrowed else 0),
-        entries=entries,
-    )
-    if goal["kind"] == "savings":
-        balance = goal["opening"] + sum(
-            e["amount"] * (1 if e["kind"] == "deposit" else -1) for e in entries
+    goal.repaid = sum(e.amount for e in goal.entries if e.kind == "repay")
+    goal.balance = goal.borrowed - goal.repaid
+    goal.progress = 100 * goal.repaid / goal.borrowed if goal.borrowed else 0
+    if goal.kind == "savings":
+        goal.balance = goal.opening + sum(
+            e.amount * (1 if e.kind == "deposit" else -1) for e in goal.entries
         )
-        goal.update(balance=balance, progress=100 * balance / goal["target"])
+        goal.progress = 100 * goal.balance / goal.target
     return goal
 
 
-def _get_goal(conn, user_id, goal_id):
+def _get_goal(conn, user_id, goal_id) -> Goal:
     row = conn.execute(
         "SELECT * FROM goals WHERE user_id=? AND id=?", (user_id, goal_id)
     ).fetchone()
@@ -57,7 +85,7 @@ def _get_goal(conn, user_id, goal_id):
     return summary(row, entries)
 
 
-def list_goals(user_id):
+def list_goals(user_id) -> list[Goal]:
     with get_connection() as conn:
         ids = conn.execute(
             "SELECT id FROM goals WHERE user_id=? ORDER BY id", (user_id,)
@@ -65,21 +93,21 @@ def list_goals(user_id):
         return [_get_goal(conn, user_id, row["id"]) for row in ids]
 
 
-def get_goal(user_id, goal_id):
+def get_goal(user_id, goal_id) -> Goal:
     with get_connection() as conn:
         return _get_goal(conn, user_id, goal_id)
 
 
-def validate_history(goal, entries):
-    balance = goal["opening"]
-    allowed = ("borrow", "repay") if goal["kind"] == "loan" else ("deposit", "withdraw")
-    for e in sorted(entries, key=lambda e: (e["occurred_on"], e["id"])):
-        valid_date(e["occurred_on"])
-        if e["kind"] not in allowed:
+def validate_history(goal: Goal, entries: list[GoalEntry]):
+    balance = goal.opening
+    allowed = ("borrow", "repay") if goal.kind == "loan" else ("deposit", "withdraw")
+    for e in sorted(entries, key=lambda e: (e.occurred_on, e.id)):
+        valid_date(e.occurred_on)
+        if e.kind not in allowed:
             raise ValueError("Posteringstypen passer ikke til lån eller opsparing.")
-        if e["occurred_on"] < goal["opened_on"]:
+        if e.occurred_on < goal.opened_on:
             raise ValueError("Dato må ikke være før startdatoen.")
-        balance += e["amount"] * (1 if e["kind"] in ("borrow", "deposit") else -1)
+        balance += e.amount * (1 if e.kind in ("borrow", "deposit") else -1)
         if balance < 0:
             raise ValueError(
                 "Posteringen giver negativ saldo i historikken. Et lån kan ikke overbetales."
@@ -92,14 +120,14 @@ def add_entry(user_id, goal_id, *, kind, amount, occurred_on, note):  # noqa: PL
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         goal = _get_goal(conn, user_id, goal_id)
-        candidate = dict(
-            id=max((e["id"] for e in goal["entries"]), default=0) + 1,
+        candidate = GoalEntry(
+            id=max((e.id for e in goal.entries), default=0) + 1,
             kind=kind,
             amount=amount,
             occurred_on=occurred_on,
             note=note,
         )
-        validate_history(goal, [*goal["entries"], candidate])
+        validate_history(goal, [*goal.entries, candidate])
         return conn.execute(
             "INSERT INTO goal_entries(user_id,goal_id,kind,amount,occurred_on,note) VALUES (?,?,?,?,?,?)",
             (user_id, goal_id, kind, amount, occurred_on, note),
@@ -112,13 +140,13 @@ def edit_entry(user_id, goal_id, entry_id, *, kind, amount, occurred_on, note): 
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         goal = _get_goal(conn, user_id, goal_id)
-        if not any(e["id"] == entry_id for e in goal["entries"]):
+        if not any(e.id == entry_id for e in goal.entries):
             raise LookupError("Ikke fundet")
-        candidate = dict(
+        candidate = GoalEntry(
             id=entry_id, kind=kind, amount=amount, occurred_on=occurred_on, note=note
         )
         validate_history(
-            goal, [e if e["id"] != entry_id else candidate for e in goal["entries"]]
+            goal, [e if e.id != entry_id else candidate for e in goal.entries]
         )
         conn.execute(
             "UPDATE goal_entries SET kind=?,amount=?,occurred_on=?,note=? WHERE user_id=? AND goal_id=? AND id=?",
@@ -130,9 +158,9 @@ def delete_entry(user_id, goal_id, entry_id):
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         goal = _get_goal(conn, user_id, goal_id)
-        if not any(e["id"] == entry_id for e in goal["entries"]):
+        if not any(e.id == entry_id for e in goal.entries):
             raise LookupError("Ikke fundet")
-        validate_history(goal, [e for e in goal["entries"] if e["id"] != entry_id])
+        validate_history(goal, [e for e in goal.entries if e.id != entry_id])
         conn.execute(
             "DELETE FROM goal_entries WHERE user_id=? AND goal_id=? AND id=?",
             (user_id, goal_id, entry_id),
@@ -143,15 +171,15 @@ def edit_goal(user_id, goal_id, form):
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         goal = _get_goal(conn, user_id, goal_id)
-        fields = goal_fields(form, kind=goal["kind"])
-        validate_history(fields, goal["entries"])
+        candidate = replace(goal, **goal_fields(form, kind=goal.kind))
+        validate_history(candidate, goal.entries)
         conn.execute(
             "UPDATE goals SET name=?,opening=?,target=?,opened_on=? WHERE user_id=? AND id=?",
             (
-                fields["name"],
-                fields["opening"],
-                fields["target"],
-                fields["opened_on"],
+                candidate.name,
+                candidate.opening,
+                candidate.target,
+                candidate.opened_on,
                 user_id,
                 goal_id,
             ),

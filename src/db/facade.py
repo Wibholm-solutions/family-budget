@@ -29,7 +29,9 @@ from .demo import (
     get_demo_total_income,
     get_yearly_overview_demo,
 )
+from .goals import Goal
 from .models import Account, Category, Expense, Income
+from .outlays import OutlayLedger
 
 
 class DataContext:
@@ -49,19 +51,33 @@ class DataContext:
         """True when mutations are allowed (non-demo mode)."""
         return not self.demo
 
-    def goals(self) -> list[dict]:
+    def goals(self) -> list[Goal]:
         from .demo import get_demo_goals
         from .goals import list_goals
         return get_demo_goals(self.advanced) if self.demo else list_goals(self.user_id)
 
-    def goal(self, goal_id: int) -> dict:
+    def goal(self, goal_id: int) -> Goal:
         from .goals import get_goal
         if self.demo:
             for goal in self.goals():
-                if goal["id"] == goal_id:
+                if goal.id == goal_id:
                     return goal
             raise LookupError("Ikke fundet")
         return get_goal(self.user_id, goal_id)
+
+    def outlays(self) -> list[OutlayLedger]:
+        from .demo import get_demo_outlays
+        from .outlays import list_ledgers
+        return get_demo_outlays(self.advanced) if self.demo else list_ledgers(self.user_id)
+
+    def outlay(self, ledger_id: int) -> OutlayLedger:
+        from .outlays import get_ledger
+        if self.demo:
+            for ledger in self.outlays():
+                if ledger.id == ledger_id:
+                    return ledger
+            raise LookupError("Ikke fundet")
+        return get_ledger(self.user_id, ledger_id)
 
     def expenses(self) -> list[Expense]:
         if self.demo:

@@ -21,6 +21,7 @@ async def overview(request: Request, ctx: DataContext = Depends(get_data)):
         "goals.html",
         {
             "goals": ctx.goals(),
+            "outlays": ctx.outlays(),
             "demo_mode": ctx.demo,
             "demo_advanced": ctx.advanced,
             "today": date.today().isoformat(),

@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% from "components/goals_ui.html" import input, progress, dialog_style with context %}
 {% set active_page = 'goals' %}
-{% block title %}Lån og opsparing · Budget{% endblock %}
+{% block title %}Lån, opsparinger og udlæg · Budget{% endblock %}
 {% block content %}
 {{ dialog_style() }}
 <main class="goal-page max-w-lg mx-auto px-4 py-6 text-gray-900 dark:text-white">
     <header class="mb-6">
-        <div class="flex items-center gap-2 text-xs text-primary font-medium mb-2"><i data-lucide="lock-keyhole" class="w-4 h-4"></i> Kun dine egne poster</div>
-        <h1 class="text-2xl font-bold">Lån og opsparing</h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">Små skridt mod mindre gæld og større drømme.</p>
+        <div class="flex items-center gap-2 text-xs text-primary font-medium mb-2"><i data-lucide="lock-keyhole" class="w-4 h-4"></i> Kontoens fælles overblik</div>
+        <h1 class="text-2xl font-bold">Lån, opsparinger og udlæg</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">Lån, mål og udlæg samlet på samme konto.</p>
     </header>
     <div class="grid grid-cols-2 gap-3 mb-6">
         <div class="bg-blue-50 dark:bg-blue-900/20 rounded-2xl p-4 border border-blue-100 dark:border-blue-900"><p class="text-sm text-gray-500 dark:text-gray-400">Restgæld i alt</p><p class="text-lg sm:text-xl font-bold mt-1 break-words">{{ format_currency(goals|selectattr('kind', 'equalto', 'loan')|sum(attribute='balance') / 100) }}</p></div>
         <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl p-4 border border-emerald-100 dark:border-emerald-900"><p class="text-sm text-gray-500 dark:text-gray-400">Sparet op i alt</p><p class="text-lg sm:text-xl font-bold mt-1 break-words">{{ format_currency(goals|selectattr('kind', 'equalto', 'savings')|sum(attribute='balance') / 100) }}</p></div>
     </div>
-    {% for kind, heading, icon in [('loan', 'Dine lån', 'hand-coins'), ('savings', 'Dine opsparinger', 'piggy-bank')] %}
+    {% for kind, heading, icon in [('loan', 'Lån', 'hand-coins'), ('savings', 'Opsparinger', 'piggy-bank')] %}
     <section class="mb-6" aria-label="{{ heading }}">
         <div class="flex items-center justify-between gap-2 mb-3"><h2 class="font-semibold flex items-center gap-2"><i data-lucide="{{ icon }}" class="w-5 h-5 {{ 'text-primary' if kind == 'loan' else 'text-success' }}"></i>{{ heading }}</h2>
         {% if not demo_mode %}<button type="button" onclick="openGoal('{{ kind }}')" class="text-primary font-medium text-sm py-3">{{ 'Opret lån' if kind == 'loan' else 'Opret opsparing' }} <span aria-hidden="true">+</span></button>{% endif %}</div>
@@ -27,14 +27,36 @@
             {{ progress(goal) }}
         </a>
         {% else %}
-        <div class="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 p-6 text-center text-sm text-gray-500 dark:text-gray-400">{{ 'Ingen lån endnu. Opret et lån og følg dine afdrag.' if kind == 'loan' else 'Hvad drømmer du om? Opret din første opsparing.' }}</div>
+        <div class="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 p-6 text-center text-sm text-gray-500 dark:text-gray-400">{{ 'Ingen lån endnu. Opret et lån og følg afdragene.' if kind == 'loan' else 'Ingen opsparinger endnu. Opret en opsparing og følg målet.' }}</div>
         {% endfor %}
         </div>
     </section>
     {% endfor %}
-    <p class="text-xs text-gray-500 dark:text-gray-400 flex items-start gap-2 leading-relaxed"><i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>Et separat overblik. Posteringer påvirker ikke dit budget, din indkomst eller dine udgifter. Ingen renter eller automatiske betalinger.</p>
+    <section class="mb-6" aria-label="Udlæg">
+        <div class="flex items-center justify-between gap-2 mb-3"><h2 class="font-semibold flex items-center gap-2"><i data-lucide="users" class="w-5 h-5 text-primary"></i>Udlæg</h2>{% if not demo_mode %}<button type="button" onclick="document.getElementById('outlay-dialog').showModal()" class="text-primary font-medium text-sm py-3">Opret udlægsoversigt <span aria-hidden="true">+</span></button>{% endif %}</div>
+        <div class="space-y-3">
+        {% for ledger in outlays %}
+        <a href="/budget/outlays/{{ ledger.id }}" class="block card bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-100 dark:border-gray-700 shadow-sm hover:border-primary focus:ring-2 focus:ring-primary outline-none">
+            <div class="flex justify-between gap-3"><h3 class="font-semibold min-w-0 break-words">{{ ledger.name }}</h3><i data-lucide="chevron-right" class="w-5 h-5 text-gray-400 shrink-0"></i></div>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ ledger.person1 }} &amp; {{ ledger.person2 }}</p>
+            <p class="text-2xl font-bold mt-3">{{ format_currency(ledger.balance|abs / 100) }}</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{% if ledger.balance %}{{ ledger.person2 if ledger.balance > 0 else ledger.person1 }} skylder {{ ledger.person1 if ledger.balance > 0 else ledger.person2 }}{% else %}Alt er afregnet{% endif %}</p>
+        </a>
+        {% else %}<p class="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 p-6 text-center text-sm text-gray-500 dark:text-gray-400">Ingen udlæg endnu. Hold styr på, hvem der har lagt ud, og hvad der skal afregnes.</p>{% endfor %}
+        </div>
+    </section>
+    <p class="text-xs text-gray-500 dark:text-gray-400 flex items-start gap-2 leading-relaxed"><i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>Et separat overblik. Posteringer påvirker ikke budget, indkomst eller udgifter. Ingen renter eller automatiske betalinger.</p>
 </main>
 {% if not demo_mode %}
+{% from "components/outlay_forms.html" import fields %}
+<dialog id="outlay-dialog" aria-labelledby="outlay-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+    <div class="flex justify-between gap-2 mb-5"><h2 id="outlay-title" class="text-xl font-bold">Opret udlægsoversigt</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <form data-goal-form method="post" action="/budget/outlays/add" class="space-y-4">
+        {{ fields(today) }}
+        <button type="submit" class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600">Gem</button>
+        <button type="button" class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" onclick="this.closest('dialog').close()">Annuller</button>
+    </form>
+</dialog>
 <dialog id="goal-dialog" aria-labelledby="goal-dialog-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
     <div class="flex justify-between gap-2 mb-5"><h2 id="goal-dialog-title" class="text-xl font-bold">Opret lån</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
     <form data-goal-form method="post" action="/budget/goals/add" class="space-y-4">
@@ -43,7 +65,7 @@
         {{ input('goal-opening', 'Oprindeligt lånebeløb', 'opening') }}
         <div id="goal-target-field" hidden>{{ input('goal-target', 'Opsparingsmål', 'target', required=false) }}</div>
         {{ input('goal-date', 'Startdato', 'opened_on', today, 'date') }}
-        <p class="text-xs text-gray-500 dark:text-gray-400">Beløb i kr., fx 1.234,56. Du registrerer selv alle bevægelser.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">Beløb i kr., fx 1.234,56. Alle bevægelser registreres manuelt.</p>
         <button class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600" type="submit">Gem</button>
         <button class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" type="button" onclick="this.closest('dialog').close()">Annuller</button>
     </form>
@@ -52,6 +74,7 @@
 {% endblock %}
 {% block scripts %}
 {% include "components/goal_forms.html" %}
+{% include "components/outlay_scripts.html" %}
 {% if not demo_mode %}<script>
 function openGoal(kind) {
     const dialog = document.getElementById('goal-dialog');

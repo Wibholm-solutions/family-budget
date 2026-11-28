@@ -78,6 +78,7 @@ from .routes.dashboard import router as dashboard_router  # noqa: E402
 from .routes.expenses import router as expenses_router  # noqa: E402
 from .routes.goals import router as goals_router  # noqa: E402
 from .routes.income import router as income_router  # noqa: E402
+from .routes.outlays import router as outlays_router  # noqa: E402
 from .routes.pages import router as pages_router  # noqa: E402
 from .routes.password_reset import router as password_reset_router  # noqa: E402
 from .routes.settings import router as settings_router  # noqa: E402
@@ -95,6 +96,7 @@ app.include_router(api_router)
 app.include_router(settings_router)
 app.include_router(yearly_router)
 app.include_router(goals_router)
+app.include_router(outlays_router)
 
 
 # =============================================================================

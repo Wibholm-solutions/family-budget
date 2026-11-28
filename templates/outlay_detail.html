@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "components/goals_ui.html" import input, dialog_style with context %}
+{% set active_page = 'goals' %}
+{% macro pct(points) %}{{ ('%.2f'|format(points / 100)).rstrip('0').rstrip('.').replace('.', ',') }}{% endmacro %}
+{% block title %}{{ ledger.name }} · Udlæg{% endblock %}
+{% block content %}
+{{ dialog_style() }}
+<main class="goal-page max-w-lg mx-auto px-4 py-6 text-gray-900 dark:text-white">
+    <a href="/budget/goals" class="inline-flex items-center gap-1 text-sm text-primary py-2 mb-3"><i data-lucide="arrow-left" class="w-4 h-4"></i>Lån, opsparinger og udlæg</a>
+    <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">UDLÆG · FÆLLES KONTO</p>
+    <h1 class="text-2xl font-bold mb-2 break-words">{{ ledger.name }}</h1>
+    <p class="text-sm text-gray-500 dark:text-gray-400 mb-5">{{ ledger.person1 }} &amp; {{ ledger.person2 }} · Standard {{ pct(ledger.default_share1) }}/{{ pct(10000 - ledger.default_share1) }}</p>
+    {% if not demo_mode %}<button type="button" onclick="document.getElementById('metadata-dialog').showModal()" class="text-sm text-primary py-2 mb-3 inline-flex items-center gap-1"><i data-lucide="pencil" class="w-3 h-3"></i>Rediger oplysninger</button>{% endif %}
+    <section aria-label="Afregningssaldo" class="bg-blue-50 dark:bg-blue-900/20 rounded-2xl p-6 border border-blue-100 dark:border-blue-900 mb-4">
+        <div class="flex items-center justify-between gap-3"><p class="text-sm text-gray-500 dark:text-gray-400">Til afregning</p><i data-lucide="arrow-right-left" class="w-6 h-6 text-primary shrink-0"></i></div>
+        <p data-testid="net-balance" class="text-3xl font-bold my-2">{{ format_currency(ledger.balance|abs / 100) }}</p>
+        <p data-testid="owed-direction" class="font-medium">{% if ledger.balance %}{{ ledger.person2 if ledger.balance > 0 else ledger.person1 }} skylder {{ ledger.person1 if ledger.balance > 0 else ledger.person2 }}{% else %}Alt er afregnet{% endif %}</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-3 leading-relaxed">Netto efter den aftalte fordeling og registrerede afregninger. Ingen penge overføres automatisk.</p>
+    </section>
+    <section aria-label="Udlæg og fordeling" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm mb-4">
+        <h2 class="font-semibold mb-4">Udlæg og fordeling</h2>
+        <div class="grid grid-cols-2 gap-4">
+        {% for person, name, paid, expected, settled in [(1, ledger.person1, ledger.paid1, ledger.expected1, ledger.settled1), (2, ledger.person2, ledger.paid2, ledger.expected2, ledger.settled2)] %}
+            <div class="min-w-0"><h3 class="font-medium mb-3">{{ name }}</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Lagt ud i alt</p><p data-testid="paid{{ person }}" class="text-lg font-bold mt-1 mb-3">{{ format_currency(paid / 100) }}</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Aftalt andel</p><p data-testid="expected{{ person }}" class="text-sm font-semibold mt-1 mb-3">{{ format_currency(expected / 100) }}</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Afregnet til den anden</p><p data-testid="settled{{ person }}" class="text-sm font-semibold mt-1">{{ format_currency(settled / 100) }}</p>
+            </div>
+        {% endfor %}
+        </div>
+        <div class="border-t border-gray-100 dark:border-gray-700 mt-4 pt-4"><div class="flex justify-between gap-3 text-sm"><p>Forskel i udlæg</p><p data-testid="raw-difference" class="font-semibold">{{ format_currency(ledger.difference|abs / 100) }}</p></div>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">{% if ledger.difference %}{{ ledger.person1 if ledger.difference > 0 else ledger.person2 }} har lagt mest ud.{% else %}Begge har lagt lige meget ud.{% endif %} Forskellen er ikke det beløb, der skal afregnes.</p></div>
+    </section>
+    {% if not demo_mode %}
+    <div class="grid grid-cols-2 gap-3 mb-6"><button type="button" onclick="openOutlayEntry()" class="bg-primary hover:bg-blue-600 text-white rounded-xl py-3 px-2 text-sm font-medium">Registrer udlæg</button><button type="button" onclick="openSettlement()" class="bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl py-3 px-2 text-sm font-medium">Registrer afregning</button></div>
+    {% endif %}
+    <section aria-label="Historik" class="mb-6">
+        <div class="flex items-center justify-between mb-3"><h2 class="text-lg font-semibold">Historik</h2><span class="text-xs text-gray-500 dark:text-gray-400">Nyeste øverst</span></div>
+        <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700">
+        {% for e in ledger.entries|reverse %}
+            <article class="p-4">
+                <div class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="font-medium text-sm">{{ 'Udlæg' if e.kind == 'expense' else 'Afregning' }}</p><time class="text-xs text-gray-500 dark:text-gray-400" datetime="{{ e.occurred_on }}">{{ e.occurred_on[8:10] }}.{{ e.occurred_on[5:7] }}.{{ e.occurred_on[:4] }}</time></div><p class="font-semibold text-sm shrink-0">{{ format_currency(e.amount / 100) }}</p></div>
+                <p class="text-sm mt-2">{% if e.kind == 'expense' %}Lagt ud af {{ ledger.person1 if e.payer == 1 else ledger.person2 }}{% else %}{{ ledger.person1 if e.payer == 1 else ledger.person2 }} → {{ ledger.person2 if e.payer == 1 else ledger.person1 }}{% endif %}</p>
+                {% if e.kind == 'expense' %}<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ ledger.person1 }}: {{ pct(e.share1) }} % · {{ ledger.person2 }}: {{ pct(10000 - e.share1) }} %</p>{% endif %}
+                {% if e.note %}<p class="text-sm text-gray-500 dark:text-gray-400 mt-2 break-words whitespace-pre-wrap">{{ e.note }}</p>{% endif %}
+                {% if not demo_mode %}<div class="flex justify-end gap-4 mt-2"><button type="button" aria-label="{{ 'Ret udlæg' if e.kind == 'expense' else 'Ret afregning' }}" data-entry="{{ dict(id=e.id, kind=e.kind, payer=e.payer, amount=e.amount, occurred_on=e.occurred_on, note=e.note, share1=e.share1)|tojson|forceescape }}" onclick="editOutlayEntry(this)" class="text-xs text-primary py-2 flex items-center gap-1"><i data-lucide="pencil" class="w-3 h-3"></i>Ret</button><form data-goal-form action="/budget/outlays/{{ ledger.id }}/entries/{{ e.id }}/delete" method="post" onsubmit="return confirm('Slet denne postering? Afregningssaldoen bliver beregnet igen.')"><button aria-label="{{ 'Slet udlæg' if e.kind == 'expense' else 'Slet afregning' }}" class="text-xs text-red-500 dark:text-red-400 py-2 flex items-center gap-1"><i data-lucide="trash-2" class="w-3 h-3"></i>Slet</button></form></div>{% endif %}
+            </article>
+        {% else %}<p class="p-5 text-sm text-gray-500 dark:text-gray-400">Ingen udlæg eller afregninger endnu.</p>{% endfor %}
+        </div>
+    </section>
+    <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Manuel registrering for to navngivne personer på samme login. Udlæg og afregninger påvirker ikke budget, indkomst eller udgifter.</p>
+</main>
+{% if not demo_mode %}
+{% from "components/outlay_forms.html" import fields %}
+<dialog id="metadata-dialog" aria-labelledby="metadata-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+    <div class="flex justify-between items-center mb-5"><h2 id="metadata-title" class="text-xl font-bold">Rediger oplysninger</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <form data-goal-form action="/budget/outlays/{{ ledger.id }}/edit" method="post" class="space-y-4">
+        {{ fields(today, ledger) }}
+        <button type="submit" class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600">Gem</button>
+        <button type="button" class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" onclick="this.closest('dialog').close()">Annuller</button>
+    </form>
+    <form data-goal-form action="/budget/outlays/{{ ledger.id }}/delete" method="post" class="mt-6 border-t border-gray-200 dark:border-gray-700 pt-4" onsubmit="return confirm('Slet udlægsoversigten og hele historikken? Det kan ikke fortrydes.')"><button type="submit" class="w-full text-red-600 dark:text-red-400 py-3 rounded-xl">Slet udlægsoversigt</button></form>
+</dialog>
+<dialog id="settlement-dialog" aria-labelledby="settlement-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+    <div class="flex justify-between items-center mb-5"><h2 id="settlement-title" class="text-xl font-bold">Registrer afregning</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <form data-goal-form id="settlement-form" action="/budget/outlays/{{ ledger.id }}/entries/add" method="post" class="space-y-4">
+        <input type="hidden" name="kind" value="settlement">
+        <div><label for="settlement-payer" class="block text-sm font-medium mb-1">Fra → til</label><select id="settlement-payer" name="payer" class="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-primary outline-none bg-white dark:bg-gray-700"><option value="1" {% if ledger.balance < 0 %}selected{% endif %}>{{ ledger.person1 }} → {{ ledger.person2 }}</option><option value="2" {% if ledger.balance >= 0 %}selected{% endif %}>{{ ledger.person2 }} → {{ ledger.person1 }}</option></select></div>
+        {{ input('settlement-amount', 'Beløb', 'amount') }}
+        {{ input('settlement-date', 'Dato', 'occurred_on', today, 'date') }}
+        {{ input('settlement-note', 'Note (valgfri)', 'note', required=false, maxlength=500) }}
+        <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Registrer kun en afregning, der er sket mellem personerne. Delvis afregning er mulig. Beløbet må ikke overstige gælden i den valgte retning på datoen. Ingen bankoverførsel udføres, og udlægstallene ændres ikke.</p>
+        <button type="submit" class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600">Gem</button>
+        <button type="button" class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" onclick="this.closest('dialog').close()">Annuller</button>
+    </form>
+</dialog>
+<dialog id="outlay-entry-dialog" aria-labelledby="outlay-entry-title" class="goal-dialog w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+    <div class="flex justify-between items-center mb-5"><h2 id="outlay-entry-title" class="text-xl font-bold">Registrer udlæg</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Luk" class="p-2 text-gray-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <form data-goal-form id="outlay-entry-form" action="/budget/outlays/{{ ledger.id }}/entries/add" method="post" class="space-y-4">
+        <input type="hidden" name="kind" value="expense">
+        <div><label for="entry-payer" class="block text-sm font-medium mb-1">Lagt ud af</label><select id="entry-payer" name="payer" class="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-primary outline-none bg-white dark:bg-gray-700"><option value="1">{{ ledger.person1 }}</option><option value="2">{{ ledger.person2 }}</option></select></div>
+        {{ input('entry-amount', 'Beløb', 'amount') }}
+        {{ input('entry-date', 'Dato', 'occurred_on', today, 'date') }}
+        {{ input('entry-share', 'Andel for ' ~ ledger.person1 ~ ' (%)', 'share1', pct(ledger.default_share1)) }}
+        <p data-testid="entry-split-complement" data-split-for="entry-share" data-split-name="{{ ledger.person2 }}" class="text-sm text-gray-500 dark:text-gray-400"></p>
+        {{ input('entry-note', 'Note (valgfri)', 'note', required=false, maxlength=500) }}
+        <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Fordelingen gemmes på dette udlæg. Standardændringer ændrer ikke historikken. Datoen må ikke være før startdatoen.</p>
+        <button type="submit" class="w-full bg-primary text-white py-3 rounded-xl font-medium hover:bg-blue-600">Gem</button>
+        <button type="button" class="w-full bg-gray-100 dark:bg-gray-700 py-3 rounded-xl" onclick="this.closest('dialog').close()">Annuller</button>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% include "components/goal_forms.html" %}
+{% include "components/outlay_scripts.html" %}
+{% if not demo_mode %}<script>
+const outlayUrl = '/budget/outlays/{{ ledger.id }}';
+function openOutlayForm(kind, entry) {
+    const settlement = kind === 'settlement';
+    const dialog = document.getElementById(settlement ? 'settlement-dialog' : 'outlay-entry-dialog');
+    const form = dialog.querySelector('form');
+    form.reset();
+    form.action = outlayUrl + '/entries/' + (entry ? entry.id + '/edit' : 'add');
+    dialog.querySelector('h2').textContent = entry ? (settlement ? 'Ret afregning' : 'Ret udlæg') : (settlement ? 'Registrer afregning' : 'Registrer udlæg');
+    if (entry) {
+        form.elements.payer.value = entry.payer;
+        form.elements.amount.value = (entry.amount / 100).toFixed(2).replace('.', ',');
+        form.elements.occurred_on.value = entry.occurred_on;
+        form.elements.note.value = entry.note;
+        if (!settlement) form.elements.share1.value = (entry.share1 / 100).toLocaleString('da-DK', {useGrouping: false});
+    }
+    if (!settlement) form.elements.share1.dispatchEvent(new Event('input'));
+    dialog.showModal();
+}
+function openSettlement() { openOutlayForm('settlement'); }
+function openOutlayEntry() { openOutlayForm('expense'); }
+function editOutlayEntry(button) {
+    const entry = JSON.parse(button.dataset.entry);
+    openOutlayForm(entry.kind, entry);
+}
+</script>{% endif %}
+{% endblock %}

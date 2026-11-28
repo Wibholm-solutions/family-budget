@@ -10,6 +10,15 @@ A web application for household budget management, built with FastAPI and SQLite
 - **User Management**: Secure login and registration with password hashing (PBKDF2).
 - **Security**: Rate limiting on login attempts and session management via cookies.
 - **Demo Mode**: Try the application with sample data without creating an account.
+- **Loans, savings and outlays**: Independent manual ledgers under “Lån & mål”. Both partners use the same account/login. Follow loan repayments and savings goals, or track two named people's outlays with a configurable split (50/50 by default), per-expense split snapshots and partial settlements. Outlays show actual totals, the raw difference and the distinct net amount owed. No budget postings, interest, bank integration or automatic transfers.
+
+### Shared outlays
+
+Create an outlay ledger with two distinct names, a start date and the default percentage for person 1; person 2 receives the complement to 100%. Each expense records who paid, date, amount, note and its own split. Changing the default only affects new records. Settlements record a payment from one person to the other; they reduce the net owed without changing actual expense totals. Corrections and deletions replay history and cannot invalidate a later settlement. Same-day records follow creation-ID order. Future-dated manual entries count immediately.
+
+Amounts are stored in integer øre and percentages in basis points. Person 1's share rounds to the nearest øre (HALF_UP), and person 2 gets the exact remainder. Inputs accept Danish decimals; per-amount limits are 1 billion kroner and at most two decimals. Names are ledger labels, not separate user accounts.
+
+The new `outlay_ledgers` and `outlay_entries` tables are additive and created idempotently during initialization. Existing loan/savings tables and their `kind` constraint are unchanged. No migration/rebuild/backfill of existing records is required. **No live initialization or migration was performed; never point development commands at production storage.**
 
 ## Technical Stack
 
