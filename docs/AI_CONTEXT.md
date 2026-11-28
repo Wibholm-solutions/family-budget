@@ -26,6 +26,8 @@ This is the Single Source of Truth for the project's architecture, data model, a
 | `/budget/expenses` | Expense management |
 | `/budget/income` | Income management (Dynamic sources) |
 | `/budget/categories` | Category management |
+| `/budget/goals` | Private loans and savings overview |
+| `/budget/goals/{id}` | Ledger details, history and corrections |
 | `/budget/settings` | Account settings |
 | `/budget/om` | User guide & info |
 
@@ -41,4 +43,17 @@ This is the Single Source of Truth for the project's architecture, data model, a
 ## Key Logic Patterns
 - **Frequencies:** All amounts (monthly, quarterly, etc.) are normalized to monthly via the `monthly_amount` property/calculation.
 - **Post-Redirect-Get:** All POST handlers must redirect with status `303`.
-- **Amount Parsing:** Use `parse_danish_amount` for all numeric inputs.
+- **Amount Parsing:** Use `parse_danish_amount` for existing budget inputs. Private ledgers use `src/goal_validation.py::money` instead: the legacy parser rounds excess precision, while ledgers must reject it and store integer øre.
+
+## Private loans and savings
+
+- `src/routes/goals.py`, `src/db/goals.py` and the `DataContext.goals()` / `goal()` methods own this independent feature. It never writes income, expenses or household data.
+- Additive tables `goals` and `goal_entries` are created idempotently by `init_db`. Both store `user_id`; every read, update and delete is owner-scoped. Entry mutations also require the owned parent ID.
+- Money is integer øre. Each input is capped at 1.000.000.000 kr.; positive amounts and targets are required, savings opening balance may be zero/omitted. Danish grouped/comma inputs and ungrouped dot decimals are accepted without float rounding.
+- Loan progress is repaid / total borrowed, including additional borrowing. Savings progress is balance / target and can exceed 100%; only the visual bar is capped.
+- All mutations replay history ordered by date, then entry ID for same-day entries. Opening balance is applied first on the start date. No step may go negative; corrections/deletions that invalidate later entries are rejected atomically. SQLite `BEGIN IMMEDIATE` serializes validation and writes.
+- Metadata corrections preserve the kind; changing between loans/savings is intentionally unsupported. There are no interest calculations, schedules or automatic postings. Future dates are allowed for manually entered records and count immediately.
+- Advanced demo examples live in `src/db/demo.py::get_demo_goals`. They are read-only, including direct POST requests; simple demo starts empty.
+- Forms use native accessible dialogs and progressive fetch submission to retain invalid drafts and announce validation errors. No frontend build step.
+- Local tests/previews can isolate both storage files via `BUDGET_DB_PATH` and `BUDGET_SESSIONS_PATH`. Never point these at production data. Unit and browser fixtures use temporary files.
+- Regression seams: `tests/test_goals.py` (HTTP calculations, isolation, validation and consistency), `tests/test_session_path.py`, and `e2e/test_goals.py` (real browser interactions, mobile sizing, keyboard, demo and escaped text).

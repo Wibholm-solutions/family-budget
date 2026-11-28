@@ -1,0 +1,176 @@
+"""Private, independent loan and savings ledgers. Money is integer øre."""
+
+from ..goal_validation import goal_fields, text_field, valid_date
+from .connection import get_connection, transaction
+
+
+def create_tables(cur):
+    cur.execute("""CREATE TABLE IF NOT EXISTS goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('loan','savings')), name TEXT NOT NULL,
+        opening INTEGER NOT NULL, target INTEGER NOT NULL DEFAULT 0, opened_on TEXT NOT NULL
+    )""")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_goals_owner ON goals(user_id, id)")
+    cur.execute("""CREATE TABLE IF NOT EXISTS goal_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, goal_id INTEGER NOT NULL,
+        kind TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0),
+        occurred_on TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY(goal_id) REFERENCES goals(id)
+    )""")
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_goal_entries_owner ON goal_entries(user_id, goal_id, occurred_on, id)"
+    )
+
+
+def summary(goal, entries=()):
+    goal = dict(goal)
+    entries = [dict(row) for row in entries]
+    borrowed = goal["opening"] + sum(
+        e["amount"] for e in entries if e["kind"] == "borrow"
+    )
+    repaid = sum(e["amount"] for e in entries if e["kind"] == "repay")
+    goal.update(
+        balance=borrowed - repaid,
+        borrowed=borrowed,
+        repaid=repaid,
+        progress=(100 * repaid / borrowed if borrowed else 0),
+        entries=entries,
+    )
+    if goal["kind"] == "savings":
+        balance = goal["opening"] + sum(
+            e["amount"] * (1 if e["kind"] == "deposit" else -1) for e in entries
+        )
+        goal.update(balance=balance, progress=100 * balance / goal["target"])
+    return goal
+
+
+def _get_goal(conn, user_id, goal_id):
+    row = conn.execute(
+        "SELECT * FROM goals WHERE user_id=? AND id=?", (user_id, goal_id)
+    ).fetchone()
+    if row is None:
+        raise LookupError("Ikke fundet")
+    entries = conn.execute(
+        "SELECT * FROM goal_entries WHERE user_id=? AND goal_id=? ORDER BY occurred_on,id",
+        (user_id, goal_id),
+    ).fetchall()
+    return summary(row, entries)
+
+
+def list_goals(user_id):
+    with get_connection() as conn:
+        ids = conn.execute(
+            "SELECT id FROM goals WHERE user_id=? ORDER BY id", (user_id,)
+        ).fetchall()
+        return [_get_goal(conn, user_id, row["id"]) for row in ids]
+
+
+def get_goal(user_id, goal_id):
+    with get_connection() as conn:
+        return _get_goal(conn, user_id, goal_id)
+
+
+def validate_history(goal, entries):
+    balance = goal["opening"]
+    allowed = ("borrow", "repay") if goal["kind"] == "loan" else ("deposit", "withdraw")
+    for e in sorted(entries, key=lambda e: (e["occurred_on"], e["id"])):
+        valid_date(e["occurred_on"])
+        if e["kind"] not in allowed:
+            raise ValueError("Posteringstypen passer ikke til lån eller opsparing.")
+        if e["occurred_on"] < goal["opened_on"]:
+            raise ValueError("Dato må ikke være før startdatoen.")
+        balance += e["amount"] * (1 if e["kind"] in ("borrow", "deposit") else -1)
+        if balance < 0:
+            raise ValueError(
+                "Posteringen giver negativ saldo i historikken. Et lån kan ikke overbetales."
+            )
+
+
+def add_entry(user_id, goal_id, *, kind, amount, occurred_on, note):  # noqa: PLR0913 -- explicit ledger fields
+    occurred_on = valid_date(occurred_on)
+    note = text_field(note, "Note", 500)
+    with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        goal = _get_goal(conn, user_id, goal_id)
+        candidate = dict(
+            id=max((e["id"] for e in goal["entries"]), default=0) + 1,
+            kind=kind,
+            amount=amount,
+            occurred_on=occurred_on,
+            note=note,
+        )
+        validate_history(goal, [*goal["entries"], candidate])
+        return conn.execute(
+            "INSERT INTO goal_entries(user_id,goal_id,kind,amount,occurred_on,note) VALUES (?,?,?,?,?,?)",
+            (user_id, goal_id, kind, amount, occurred_on, note),
+        ).lastrowid
+
+
+def edit_entry(user_id, goal_id, entry_id, *, kind, amount, occurred_on, note):  # noqa: PLR0913 -- explicit ledger fields
+    occurred_on = valid_date(occurred_on)
+    note = text_field(note, "Note", 500)
+    with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        goal = _get_goal(conn, user_id, goal_id)
+        if not any(e["id"] == entry_id for e in goal["entries"]):
+            raise LookupError("Ikke fundet")
+        candidate = dict(
+            id=entry_id, kind=kind, amount=amount, occurred_on=occurred_on, note=note
+        )
+        validate_history(
+            goal, [e if e["id"] != entry_id else candidate for e in goal["entries"]]
+        )
+        conn.execute(
+            "UPDATE goal_entries SET kind=?,amount=?,occurred_on=?,note=? WHERE user_id=? AND goal_id=? AND id=?",
+            (kind, amount, occurred_on, note, user_id, goal_id, entry_id),
+        )
+
+
+def delete_entry(user_id, goal_id, entry_id):
+    with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        goal = _get_goal(conn, user_id, goal_id)
+        if not any(e["id"] == entry_id for e in goal["entries"]):
+            raise LookupError("Ikke fundet")
+        validate_history(goal, [e for e in goal["entries"] if e["id"] != entry_id])
+        conn.execute(
+            "DELETE FROM goal_entries WHERE user_id=? AND goal_id=? AND id=?",
+            (user_id, goal_id, entry_id),
+        )
+
+
+def edit_goal(user_id, goal_id, form):
+    with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        goal = _get_goal(conn, user_id, goal_id)
+        fields = goal_fields(form, kind=goal["kind"])
+        validate_history(fields, goal["entries"])
+        conn.execute(
+            "UPDATE goals SET name=?,opening=?,target=?,opened_on=? WHERE user_id=? AND id=?",
+            (
+                fields["name"],
+                fields["opening"],
+                fields["target"],
+                fields["opened_on"],
+                user_id,
+                goal_id,
+            ),
+        )
+
+
+def delete_goal(user_id, goal_id):
+    with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _get_goal(conn, user_id, goal_id)
+        conn.execute(
+            "DELETE FROM goal_entries WHERE user_id=? AND goal_id=?", (user_id, goal_id)
+        )
+        conn.execute("DELETE FROM goals WHERE user_id=? AND id=?", (user_id, goal_id))
+
+
+def add_goal(user_id, *, kind, name, opening, target, opened_on):  # noqa: PLR0913 -- explicit ledger fields
+    with transaction() as conn:
+        return conn.execute(
+            "INSERT INTO goals(user_id,kind,name,opening,target,opened_on) VALUES (?,?,?,?,?,?)",
+            (user_id, kind, name, opening, target, opened_on),
+        ).lastrowid

@@ -1,6 +1,7 @@
 """Database schema creation and initialization."""
 
 from .connection import ensure_db_directory, get_connection
+from .goals import create_tables as create_goal_tables
 
 DEFAULT_CATEGORIES = [
     ("Bolig", "house"),
@@ -107,5 +108,6 @@ def init_db():
     with get_connection() as conn:
         cur = conn.cursor()
         _create_tables(cur)
+        create_goal_tables(cur)
         _seed_default_categories(cur)
         conn.commit()

@@ -4,18 +4,6 @@ Construct once per request, call methods without demo branching.
 Routes never see the if-demo-else-real pattern.
 """
 
-from .demo import (
-    get_demo_account_totals,
-    get_demo_accounts,
-    get_demo_category_totals,
-    get_demo_expenses,
-    get_demo_expenses_by_category,
-    get_demo_income,
-    get_demo_total_expenses,
-    get_demo_total_income,
-    get_yearly_overview_demo,
-)
-from .models import Account, Category, Expense, Income
 from .budget_store import (
     get_account_totals,
     get_account_usage_count,
@@ -30,6 +18,18 @@ from .budget_store import (
     get_total_monthly_expenses,
     get_yearly_overview,
 )
+from .demo import (
+    get_demo_account_totals,
+    get_demo_accounts,
+    get_demo_category_totals,
+    get_demo_expenses,
+    get_demo_expenses_by_category,
+    get_demo_income,
+    get_demo_total_expenses,
+    get_demo_total_income,
+    get_yearly_overview_demo,
+)
+from .models import Account, Category, Expense, Income
 
 
 class DataContext:
@@ -48,6 +48,20 @@ class DataContext:
     def writable(self) -> bool:
         """True when mutations are allowed (non-demo mode)."""
         return not self.demo
+
+    def goals(self) -> list[dict]:
+        from .demo import get_demo_goals
+        from .goals import list_goals
+        return get_demo_goals(self.advanced) if self.demo else list_goals(self.user_id)
+
+    def goal(self, goal_id: int) -> dict:
+        from .goals import get_goal
+        if self.demo:
+            for goal in self.goals():
+                if goal["id"] == goal_id:
+                    return goal
+            raise LookupError("Ikke fundet")
+        return get_goal(self.user_id, goal_id)
 
     def expenses(self) -> list[Expense]:
         if self.demo:

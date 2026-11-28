@@ -3,8 +3,29 @@
 Hardcoded data for demo mode. Reuses _calculate_yearly_overview from store.
 """
 
-from .models import Account, Expense, Income
 from .budget_store import _calculate_yearly_overview
+from .models import Account, Expense, Income
+
+
+def get_demo_goals(advanced=False):
+    """Read-only fictional examples; never persisted or linked to budget data."""
+    if not advanced:
+        return []
+    from .goals import summary
+    return [
+        summary(dict(id=1, kind="loan", name="Cykellån", opening=2_000_000, target=0, opened_on="2026-01-01"), [
+            dict(id=1, kind="repay", amount=250_000, occurred_on="2026-02-01", note="Første afdrag"),
+            dict(id=2, kind="borrow", amount=100_000, occurred_on="2026-03-01", note="Ekstra udstyr"),
+            dict(id=3, kind="repay", amount=350_000, occurred_on="2026-04-01", note="Ekstra afdrag"),
+        ]),
+        summary(dict(id=2, kind="savings", name="Sommerferie", opening=300_000, target=1_500_000, opened_on="2026-01-01"), [
+            dict(id=4, kind="deposit", amount=400_000, occurred_on="2026-02-01", note="Et skridt nærmere"),
+            dict(id=5, kind="deposit", amount=250_000, occurred_on="2026-03-01", note="Feriepenge"),
+            dict(id=6, kind="withdraw", amount=100_000, occurred_on="2026-04-01", note="Reservation"),
+        ]),
+    ]
+
+
 
 # Demo data - typical Danish household budget
 DEMO_INCOME = [
