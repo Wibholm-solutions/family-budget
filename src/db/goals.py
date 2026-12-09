@@ -1,8 +1,14 @@
-"""Independent loan and savings ledgers. Money is integer øre."""
+"""Independent loan and savings ledgers.
+
+Writes accept form mappings (money in kroner), validate them and store integer
+øre exactly once. Callers need no pre-parsing. Owned history changes are replayed
+and saved together in a BEGIN IMMEDIATE transaction, or rejected unchanged.
+"""
 
 from dataclasses import asdict, dataclass, field, replace
+from typing import TypedDict
 
-from ..goal_validation import goal_fields, text_field, valid_date
+from ..goal_validation import goal_fields, money, text_field, valid_date
 from .connection import get_connection, transaction
 
 
@@ -114,43 +120,67 @@ def validate_history(goal: Goal, entries: list[GoalEntry]):
             )
 
 
-def add_entry(user_id, goal_id, *, kind, amount, occurred_on, note):  # noqa: PLR0913 -- explicit ledger fields
-    occurred_on = valid_date(occurred_on)
-    note = text_field(note, "Note", 500)
+class _EntryFields(TypedDict):
+    kind: str
+    amount: int
+    occurred_on: str
+    note: str
+
+
+def _entry_fields(form) -> _EntryFields:
+    return _EntryFields(
+        kind=form.get("kind"),
+        amount=money(form.get("amount")),
+        occurred_on=valid_date(form.get("occurred_on")),
+        note=text_field(form.get("note", ""), "Note", 500),
+    )
+
+
+def add_entry(user_id, goal_id, form):
+    fields = _entry_fields(form)
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         goal = _get_goal(conn, user_id, goal_id)
         candidate = GoalEntry(
             id=max((e.id for e in goal.entries), default=0) + 1,
-            kind=kind,
-            amount=amount,
-            occurred_on=occurred_on,
-            note=note,
+            **fields,
         )
         validate_history(goal, [*goal.entries, candidate])
         return conn.execute(
             "INSERT INTO goal_entries(user_id,goal_id,kind,amount,occurred_on,note) VALUES (?,?,?,?,?,?)",
-            (user_id, goal_id, kind, amount, occurred_on, note),
+            (
+                user_id,
+                goal_id,
+                candidate.kind,
+                candidate.amount,
+                candidate.occurred_on,
+                candidate.note,
+            ),
         ).lastrowid
 
 
-def edit_entry(user_id, goal_id, entry_id, *, kind, amount, occurred_on, note):  # noqa: PLR0913 -- explicit ledger fields
-    occurred_on = valid_date(occurred_on)
-    note = text_field(note, "Note", 500)
+def edit_entry(user_id, goal_id, entry_id, form):
+    fields = _entry_fields(form)
     with transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")
         goal = _get_goal(conn, user_id, goal_id)
         if not any(e.id == entry_id for e in goal.entries):
             raise LookupError("Ikke fundet")
-        candidate = GoalEntry(
-            id=entry_id, kind=kind, amount=amount, occurred_on=occurred_on, note=note
-        )
+        candidate = GoalEntry(id=entry_id, **fields)
         validate_history(
             goal, [e if e.id != entry_id else candidate for e in goal.entries]
         )
         conn.execute(
             "UPDATE goal_entries SET kind=?,amount=?,occurred_on=?,note=? WHERE user_id=? AND goal_id=? AND id=?",
-            (kind, amount, occurred_on, note, user_id, goal_id, entry_id),
+            (
+                candidate.kind,
+                candidate.amount,
+                candidate.occurred_on,
+                candidate.note,
+                user_id,
+                goal_id,
+                entry_id,
+            ),
         )
 
 
@@ -196,9 +226,19 @@ def delete_goal(user_id, goal_id):
         conn.execute("DELETE FROM goals WHERE user_id=? AND id=?", (user_id, goal_id))
 
 
-def add_goal(user_id, *, kind, name, opening, target, opened_on):  # noqa: PLR0913 -- explicit ledger fields
+def add_goal(user_id, form):
+    """Create from form fields; monetary inputs are kroner, stored once as øre."""
+    fields = goal_fields(form)
     with transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         return conn.execute(
             "INSERT INTO goals(user_id,kind,name,opening,target,opened_on) VALUES (?,?,?,?,?,?)",
-            (user_id, kind, name, opening, target, opened_on),
+            (
+                user_id,
+                fields["kind"],
+                fields["name"],
+                fields["opening"],
+                fields["target"],
+                fields["opened_on"],
+            ),
         ).lastrowid
