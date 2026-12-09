@@ -5,6 +5,193 @@ import pytest
 BASE = "/budget/goals"
 
 
+def test_store_creation_owns_parsing_and_rejects_invalid_goals(db_module):
+    from src.db import goals as store
+
+    owner = db_module.create_user("store-owner", "testpass123")
+    form = dict(
+        kind="loan",
+        name="  Cykellån  ",
+        opening="1.234,56",
+        target="",
+        opened_on="2026-01-01",
+    )
+    goal_id = store.add_goal(owner, form)
+    goal = store.get_goal(owner, goal_id)
+    assert goal.name == "Cykellån"
+    assert goal.opening == goal.balance == 123456
+    assert goal.target == 0
+    for overrides in [
+        dict(kind="other"),
+        dict(name=" "),
+        dict(name="x" * 121),
+        dict(opening="0"),
+        dict(opening="1,001"),
+        dict(opening="1000000001"),
+        dict(opened_on="2026-02-30"),
+        dict(kind="savings", target="0"),
+    ]:
+        with pytest.raises(ValueError):
+            store.add_goal(owner, form | overrides)
+        assert store.list_goals(owner) == [goal]
+
+
+def test_store_entry_validation_is_atomic(db_module):
+    from src.db import goals as store
+
+    owner = db_module.create_user("store-owner", "testpass123")
+    goal_id = store.add_goal(
+        owner,
+        dict(
+            kind="savings",
+            name="Cykel",
+            opening="10",
+            target="100",
+            opened_on="2026-01-01",
+        ),
+    )
+    form = dict(kind="deposit", amount="0,01", occurred_on="2026-02-01", note="  Øre  ")
+    entry_id = store.add_entry(owner, goal_id, form)
+    before = store.get_goal(owner, goal_id)
+    assert before.balance == 1001
+    assert before.entries[0].amount == 1
+    assert before.entries[0].note == "Øre"
+    for overrides in [
+        dict(amount="0"),
+        dict(amount="-1"),
+        dict(amount="1,001"),
+        dict(amount="1000000001"),
+        dict(amount="NaN"),
+        dict(amount=None),
+        dict(kind="repay"),
+        dict(occurred_on="2026-02-30"),
+        dict(occurred_on="2025-12-31"),
+        dict(note="x" * 501),
+        dict(kind="withdraw", amount="10,02"),
+    ]:
+        for write in (
+            lambda overrides=overrides: store.add_entry(
+                owner, goal_id, form | overrides
+            ),
+            lambda overrides=overrides: store.edit_entry(
+                owner, goal_id, entry_id, form | overrides
+            ),
+        ):
+            with pytest.raises(ValueError):
+                write()
+            assert store.get_goal(owner, goal_id) == before
+    store.edit_entry(owner, goal_id, entry_id, form | dict(amount="0.10"))
+    assert store.get_goal(owner, goal_id).balance == 1010
+    store.edit_entry(owner, goal_id, entry_id, form | dict(amount="1000000000"))
+    assert store.get_goal(owner, goal_id).balance == 100000001000
+
+
+@pytest.mark.parametrize(
+    "kind,positive,negative",
+    [("loan", "borrow", "repay"), ("savings", "deposit", "withdraw")],
+)
+def test_store_history_corrections_and_ownership(db_module, kind, positive, negative):
+    from src.db import goals as store
+
+    owner = db_module.create_user("store-owner", "testpass123")
+    other = db_module.create_user("store-other", "testpass123")
+    metadata = dict(
+        kind=kind,
+        name="Historik",
+        opening="1",
+        target="100",
+        opened_on="2026-01-01",
+    )
+    goal_id = store.add_goal(owner, metadata)
+    second_id = store.add_goal(owner, metadata)
+    funding = dict(kind=positive, amount="2", occurred_on="2026-02-01")
+    funding_id = store.add_entry(owner, goal_id, funding)
+    spending = dict(kind=negative, amount="3", occurred_on="2026-02-01")
+    store.add_entry(owner, goal_id, spending)
+    before = store.get_goal(owner, goal_id)
+    assert before.balance == 0
+    assert [e.kind for e in before.entries] == [positive, negative]
+    for write in (
+        lambda: store.delete_entry(owner, goal_id, funding_id),
+        lambda: store.edit_entry(
+            owner, goal_id, funding_id, funding | dict(amount="1")
+        ),
+        lambda: store.edit_entry(
+            owner, goal_id, funding_id, funding | dict(occurred_on="2026-03-01")
+        ),
+        lambda: store.add_entry(
+            owner, goal_id, spending | dict(occurred_on="2026-01-15")
+        ),
+        lambda: store.edit_goal(owner, goal_id, metadata | dict(opening="0,01")),
+        lambda: store.edit_goal(
+            owner, goal_id, metadata | dict(opened_on="2026-03-01")
+        ),
+    ):
+        with pytest.raises(ValueError):
+            write()
+        assert store.get_goal(owner, goal_id) == before
+    for write in (
+        lambda: store.add_entry(other, goal_id, funding),
+        lambda: store.edit_goal(other, goal_id, metadata),
+        lambda: store.delete_goal(other, goal_id),
+        lambda: store.edit_entry(other, goal_id, funding_id, funding),
+        lambda: store.delete_entry(other, goal_id, funding_id),
+        lambda: store.edit_entry(owner, second_id, funding_id, funding),
+        lambda: store.delete_entry(owner, second_id, funding_id),
+    ):
+        with pytest.raises(LookupError):
+            write()
+        assert store.get_goal(owner, goal_id) == before
+        assert store.get_goal(owner, second_id).entries == []
+    store.edit_goal(owner, goal_id, metadata | dict(kind="other", name="Rettet"))
+    after = store.get_goal(owner, goal_id)
+    assert after.kind == kind
+    assert after.name == "Rettet"
+    assert after.entries == before.entries
+
+
+def test_store_concurrent_repayments_cannot_overpay(db_module):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from src.db import goals as store
+
+    owner = db_module.create_user("store-owner", "testpass123")
+    goal_id = store.add_goal(
+        owner,
+        dict(
+            kind="loan",
+            name="Lån",
+            opening="1",
+            opened_on="2026-01-01",
+        ),
+    )
+    start = Barrier(2)
+
+    def repay():
+        start.wait(timeout=10)
+        try:
+            store.add_entry(
+                owner,
+                goal_id,
+                dict(
+                    kind="repay",
+                    amount="1",
+                    occurred_on="2026-02-01",
+                ),
+            )
+        except ValueError:
+            return "rejected"
+        return "saved"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: repay(), range(2)))
+    assert sorted(results) == ["rejected", "saved"]
+    goal = store.get_goal(owner, goal_id)
+    assert goal.balance == 0
+    assert len(goal.entries) == 1
+
+
 def create(client, **overrides):
     data = dict(
         kind="loan",

@@ -8,7 +8,6 @@ from fastapi.responses import RedirectResponse
 from ..db import goals as store
 from ..db.facade import DataContext
 from ..dependencies import get_data, require_write
-from ..goal_validation import goal_fields, money
 from ..helpers import get_user_id, templates
 
 router = APIRouter(prefix="/budget/goals")
@@ -33,10 +32,9 @@ async def overview(request: Request, ctx: DataContext = Depends(get_data)):
 async def add(request: Request):
     form = await request.form()
     try:
-        fields = goal_fields(form)
+        goal_id = store.add_goal(get_user_id(request), form)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    goal_id = store.add_goal(get_user_id(request), **fields)
     return RedirectResponse(f"/budget/goals/{goal_id}", status_code=303)
 
 
@@ -46,15 +44,7 @@ async def add(request: Request):
 async def add_entry(request: Request, goal_id: int):
     form = await request.form()
     try:
-        amount = money(form.get("amount"))
-        store.add_entry(
-            get_user_id(request),
-            goal_id,
-            kind=form.get("kind"),
-            amount=amount,
-            occurred_on=form.get("occurred_on"),
-            note=form.get("note", ""),
-        )
+        store.add_entry(get_user_id(request), goal_id, form)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     except LookupError:
@@ -69,15 +59,7 @@ async def add_entry(request: Request, goal_id: int):
 async def edit_entry(request: Request, goal_id: int, entry_id: int):
     form = await request.form()
     try:
-        store.edit_entry(
-            get_user_id(request),
-            goal_id,
-            entry_id,
-            kind=form.get("kind"),
-            amount=money(form.get("amount")),
-            occurred_on=form.get("occurred_on"),
-            note=form.get("note", ""),
-        )
+        store.edit_entry(get_user_id(request), goal_id, entry_id, form)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     except LookupError:
